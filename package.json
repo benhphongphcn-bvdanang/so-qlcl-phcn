@@ -1,0 +1,14 @@
+{
+  "name": "so-qlcl-phcn",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:rules": "firebase emulators:exec --only firestore --project so-qlcl-phcn \"node tests/rules.test.mjs\"",
+    "test:e2e": "firebase emulators:exec --only firestore,auth --project so-qlcl-phcn \"node tests/e2e.mjs\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
+    "firebase": "12.19.0",
+    "firebase-tools": "^14.27.0"
+  }
+}

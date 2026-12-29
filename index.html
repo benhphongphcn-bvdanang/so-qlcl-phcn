@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sổ QLCL – Khoa PHCN</title>
+  <meta name="theme-color" content="#0b6e4f">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <img src="icon.svg" alt="" class="logo">
+    <div>
+      <div class="app-name">Sổ QLCL điện tử</div>
+      <div class="app-sub">Khoa Phục hồi chức năng</div>
+    </div>
+  </header>
+
+  <main id="app">
+    <section id="screen-loading" class="card">
+      <p>Đang tải…</p>
+    </section>
+
+    <section id="screen-login" class="card" hidden>
+      <h1>Đăng nhập</h1>
+      <p>Dùng Gmail đã được trưởng khoa đăng ký để vào app.</p>
+      <p id="inapp-warning" class="notice warn" hidden>
+        Bạn đang mở trong Zalo/Facebook. Google không cho đăng nhập ở đây.
+        Hãy bấm <b>⋮</b> hoặc <b>…</b> ở góc màn hình, chọn
+        <b>"Mở bằng trình duyệt"</b> (Chrome hoặc Safari).
+      </p>
+      <button id="btn-login" class="btn primary" type="button">
+        <span class="g">G</span> Đăng nhập với Google
+      </button>
+      <p id="login-error" class="notice error" role="alert" hidden></p>
+    </section>
+
+    <section id="screen-denied" class="card" hidden>
+      <h1>Chưa được cấp quyền</h1>
+      <p>Gmail <b id="denied-email"></b> chưa có trong danh sách người dùng của khoa.</p>
+      <p>Vui lòng liên hệ <b>trưởng khoa</b> để được thêm vào.</p>
+      <button id="btn-logout-denied" class="btn" type="button">Đăng xuất, dùng Gmail khác</button>
+    </section>
+
+    <section id="screen-home" class="card" hidden>
+      <h1 id="hello"></h1>
+      <dl class="profile">
+        <dt>Chức danh</dt><dd id="p-title"></dd>
+        <dt>Vai trò</dt><dd id="p-role"></dd>
+        <dt>Nhóm</dt><dd id="p-group"></dd>
+      </dl>
+      <p class="notice ok">Đăng nhập thành công. Các chức năng sẽ được thêm dần theo từng bước.</p>
+      <button id="btn-logout" class="btn" type="button">Đăng xuất</button>
+    </section>
+  </main>
+
+  <footer class="foot">Không nhập tên người bệnh – chỉ dùng số vào viện / mã HSBA.</footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
