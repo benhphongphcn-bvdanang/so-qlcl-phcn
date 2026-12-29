@@ -1,22 +1,53 @@
 rules_version = '2';
-// Ổ khóa dữ liệu – bước B1.
-// Mặc định chặn hết. Người đã đăng nhập Google (email đã xác minh)
-// chỉ được đọc đúng hồ sơ của chính mình trong ngăn "users".
-// Hồ sơ người dùng do quản trị tạo trong Firebase console; app chưa được ghi gì.
+// Ổ khóa dữ liệu – bước B2: phân quyền theo nhóm.
+//  - Quản trị khoa (vaiTro = "quan_tri", đang hoạt động): đọc tất cả.
+//  - Thành viên (đang hoạt động): chỉ đọc dữ liệu thuộc nhóm của mình.
+//  - Ai cũng đọc được hồ sơ của chính mình (để app biết có được cấp quyền không).
+//  - Không ai tự sửa hồ sơ người dùng qua app (bước D2 mới làm màn hình quản trị).
+//  - Chỉ quản trị khoa được tạo/sửa danh sách nhóm.
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function isOwnEmail(email) {
-      return request.auth != null
-        && request.auth.token.email_verified == true
-        && request.auth.token.email.lower() == email;
+    function myEmail() {
+      return request.auth.token.email.lower();
+    }
+    function signedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function myProfile() {
+      return get(/databases/$(database)/documents/users/$(myEmail())).data;
+    }
+    function isActive() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(myEmail()))
+        && myProfile().hoatDong == true;
+    }
+    function isAdmin() {
+      return isActive() && myProfile().vaiTro == "quan_tri";
+    }
+    function inMyGroup(groupId) {
+      return isActive() && myProfile().nhom == groupId;
     }
 
+    // Hồ sơ người dùng
     match /users/{email} {
-      allow get: if isOwnEmail(email);
-      allow list, write: if false;
+      allow get: if signedIn() && myEmail() == email;
+      allow read: if isAdmin() || inMyGroup(resource.data.nhom);
+      allow write: if false;
     }
 
+    // Danh sách nhóm
+    match /groups/{groupId} {
+      allow read: if isAdmin() || inMyGroup(groupId);
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(["ten", "moTa", "tieuChi", "thuTu"])
+        && request.resource.data.ten is string
+        && request.resource.data.ten.size() > 0
+        && request.resource.data.ten.size() <= 100;
+      allow delete: if false; // không xóa hẳn
+    }
+
+    // Mọi ngăn khác: khóa
     match /{document=**} {
       allow read, write: if false;
     }

@@ -1,13 +1,14 @@
-// Sổ QLCL điện tử – Khoa PHCN. Bước B1: đăng nhập Google + kiểm tra danh sách người dùng.
+// Sổ QLCL điện tử – Khoa PHCN. B1: đăng nhập Google. B2: phân quyền theo nhóm + màn hình Nhóm.
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
 import {
   getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged,
   connectAuthEmulator, browserLocalPersistence, setPersistence
 } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
 import {
-  getFirestore, doc, getDoc, connectFirestoreEmulator
+  getFirestore, doc, getDoc, getDocs, setDoc, collection, query, where, connectFirestoreEmulator
 } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
+import { DEFAULT_GROUPS } from "./groups-default.js";
 
 const fbApp = initializeApp(firebaseConfig);
 const auth = getAuth(fbApp);
@@ -23,14 +24,15 @@ if (useEmulator) {
 }
 
 const ROLE_LABEL = { quan_tri: "Quản trị khoa (xem toàn bộ)", thanh_vien: "Thành viên nhóm" };
-const GROUP_LABEL = {
-  DD: "Điều dưỡng", KHTH: "Kế hoạch tổng hợp", KSNK: "Kiểm soát nhiễm khuẩn",
-  HCQT: "Hành chính quản trị", DINHDUONG: "Dinh dưỡng", QLCL: "Quản lý chất lượng"
-};
+const GROUP_LABEL = Object.fromEntries(DEFAULT_GROUPS.map((g) => [g.id, g.ten]));
 
 const $ = (id) => document.getElementById(id);
 const screens = ["screen-loading", "screen-login", "screen-denied", "screen-home"];
-function show(id) { screens.forEach((s) => { $(s).hidden = s !== id; }); }
+function show(id) {
+  screens.forEach((s) => { $(s).hidden = s !== id; });
+  $("groups").hidden = id !== "screen-home";
+  if (id !== "screen-home") $("groups").innerHTML = "";
+}
 
 function loginErrorText(err) {
   switch (err && err.code) {
@@ -98,4 +100,61 @@ onAuthStateChanged(auth, async (user) => {
     ? "Tất cả các nhóm"
     : (GROUP_LABEL[profile.nhom] || profile.nhom || "—");
   show("screen-home");
+  loadGroups(profile, email).catch(() => {
+    $("groups").innerHTML = '<p class="notice error">Không tải được danh sách nhóm. Kiểm tra mạng rồi tải lại trang.</p>';
+  });
 });
+
+// ---------- Màn hình Nhóm (B2) ----------
+const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function groupCard(g, members) {
+  const list = members.length
+    ? members.map((m) => `<li>${esc(m.chucDanh)} ${esc(m.hoTen)}${m.hoatDong === false ? ' <span class="tag">đã tắt</span>' : ""}</li>`).join("")
+    : '<li class="muted">Chưa có thành viên</li>';
+  const tc = (g.tieuChi || []).length ? `<p class="muted small">Tiêu chí: ${esc(g.tieuChi.join(", "))}</p>` : "";
+  return `<div class="group"><h3>${esc(g.ten)} <span class="count">${members.length}</span></h3>${tc}<ul>${list}</ul></div>`;
+}
+
+async function loadGroups(profile) {
+  const box = $("groups");
+  box.innerHTML = '<p class="muted">Đang tải nhóm…</p>';
+  if (profile.vaiTro === "quan_tri") {
+    const [gs, us] = await Promise.all([getDocs(collection(db, "groups")), getDocs(collection(db, "users"))]);
+    const users = us.docs.map((d) => d.data());
+    const groups = gs.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (a.thuTu ?? 99) - (b.thuTu ?? 99));
+    let html = '<h2>Tất cả các nhóm</h2>';
+    if (!groups.length) {
+      html += '<p>Chưa có danh sách nhóm. Bấm nút dưới để tạo ' + DEFAULT_GROUPS.length + ' nhóm mặc định theo file tự đánh giá 2026 (sửa được sau).</p>'
+        + '<button id="btn-seed" class="btn primary" type="button">Tạo danh sách nhóm mặc định</button>';
+    }
+    html += groups.map((g) => groupCard(g, users.filter((u) => u.nhom === g.id))).join("");
+    const admins = users.filter((u) => u.vaiTro === "quan_tri");
+    html += groupCard({ ten: "Quản trị khoa (xem toàn bộ)" }, admins);
+    const noGroup = users.filter((u) => u.vaiTro !== "quan_tri" && !groups.some((g) => g.id === u.nhom));
+    if (groups.length && noGroup.length) html += groupCard({ ten: "Chưa xếp nhóm hợp lệ" }, noGroup);
+    box.innerHTML = html;
+    const seed = $("btn-seed");
+    if (seed) seed.addEventListener("click", async () => {
+      seed.disabled = true; seed.textContent = "Đang tạo…";
+      try {
+        for (const g of DEFAULT_GROUPS) {
+          await setDoc(doc(db, "groups", g.id), { ten: g.ten, tieuChi: g.tieuChi, thuTu: g.thuTu });
+        }
+        await loadGroups(profile);
+      } catch (e) {
+        seed.disabled = false; seed.textContent = "Tạo danh sách nhóm mặc định";
+        box.insertAdjacentHTML("beforeend", '<p class="notice error">Tạo nhóm không thành công. Thử lại sau ít phút.</p>');
+      }
+    });
+  } else {
+    const gid = profile.nhom;
+    const [g, us] = await Promise.all([
+      getDoc(doc(db, "groups", gid)),
+      getDocs(query(collection(db, "users"), where("nhom", "==", gid))),
+    ]);
+    const grp = g.exists() ? { id: g.id, ...g.data() } : { id: gid, ten: GROUP_LABEL[gid] || gid };
+    box.innerHTML = '<h2>Nhóm của tôi</h2>' + groupCard(grp, us.docs.map((d) => d.data()))
+      + '<p class="muted small">Bạn chỉ thấy được nhóm của mình. Trưởng khoa và KTV trưởng thấy tất cả các nhóm.</p>';
+  }
+}
